@@ -1,3 +1,5 @@
+Index
+ · HTML
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -35,6 +37,7 @@ button.sm.go{background:var(--accent);border-color:var(--accent);color:#fff}
 a{color:var(--accent)}
 ul{margin:8px 0 0;padding-left:18px}li{margin:4px 0}
 .muted{color:var(--muted);font-size:.9rem}.err{color:var(--bad);font-weight:600}
+.note{margin:6px 0 0;padding:8px 10px;border-left:3px solid var(--accent);background:var(--bg);border-radius:6px;font-size:.9rem;white-space:pre-wrap;word-break:break-word}
 .badge{display:inline-block;padding:1px 9px;border-radius:999px;background:var(--accent);color:#fff;font-size:.72rem;font-weight:700;text-transform:uppercase}
 .badge.user,.badge.pending,.badge.cancelled,.badge.expired{background:var(--muted)}.badge.accepted{background:var(--ok)}.badge.declined{background:var(--bad)}
 .urow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--line)}
@@ -60,12 +63,12 @@ nav button svg{width:24px;height:24px}nav button.on{color:var(--accent)}
   <button data-tab="home"></button><button data-tab="request"></button>
   <button data-tab="balance"></button><button data-tab="profile"></button>
 </nav>
-
+ 
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
 import {getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
 import {getFirestore, doc, collection, onSnapshot, runTransaction, updateDoc, addDoc} from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-
+ 
 const firebaseConfig = {
   apiKey: "AIzaSyAomrK43brAk9TWWQS8KI2xS5aR1BDmLOE",
   authDomain: "shift-manager-v1.firebaseapp.com",
@@ -75,16 +78,17 @@ const firebaseConfig = {
   appId: "1:245476959480:web:4a90c08dc2d9c58db0070d"
 };
 const LOGO_URL = "https://placehold.co/96x96/2f5bea/ffffff?text=ET";   // replace with your real logo URL later
-
+ 
 if (!/^https?:$/.test(location.protocol)){
   document.getElementById("view").innerHTML = '<div class="card"><h2>Open this app over http(s)</h2><p class="muted">Firebase sign-in does not work when the page is opened as a file or in a sandboxed preview. Use GitHub Pages, or run <code>python -m http.server 8000</code> in this folder and open <code>http://localhost:8000</code>.</p></div>';
   throw new Error("Unsupported origin: " + location.protocol);
 }
 const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
 const sref = doc(db, "shiftRotation", "state");
-
-const MAX_OWED = 2;
+ 
+const MAX_OWED = 4;
 const CYCLES = {1: "1 week", 2: "15 days", 3: "1 month"};
+const CYCLE_DAYS = {1: 7, 2: 15, 3: 30};          // days per cycle, used to convert "days needed" into cycles
 const LOGO_FALLBACK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%232f5bea'/%3E%3Cpath d='M20 18h24v6H27v6h15v6H27v6h17v6H20z' fill='%23fff'/%3E%3C/svg%3E";
 const I = {
   home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
@@ -103,7 +107,7 @@ $("adminBtn").innerHTML = svg("admin");
 const logo = $("logo");
 logo.onerror = () => { logo.onerror = null; logo.src = LOGO_FALLBACK; };
 logo.src = LOGO_URL;
-
+ 
 function $(id){ return document.getElementById(id); }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const title = n => n.trim().toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
@@ -112,10 +116,15 @@ function toast(t, bad){
   const e = document.createElement("div"); e.id = "toast"; e.className = bad ? "bad" : ""; e.textContent = t;
   document.body.append(e); setTimeout(() => e.remove(), 4000);
 }
+// toast + system notification (system notification only works while the app is open and permission was granted)
+function notify(t, body){
+  toast(t);
+  try { if ("Notification" in window && Notification.permission === "granted") new Notification("Elite Technologies", {body: body || t, icon: LOGO_FALLBACK}); } catch(e){}
+}
 const AUTH_MSG = {"auth/invalid-credential": "Wrong email or password.", "auth/email-already-in-use": "That email is already registered.",
   "auth/weak-password": "Password must be at least 6 characters.", "auth/invalid-email": "Invalid email address.", "auth/too-many-requests": "Too many attempts. Try again later."};
 const errMsg = e => AUTH_MSG[e.code] || (e.code ? e.code.replace("auth/", "").replace(/-/g, " ") : e.message);
-
+ 
 // ---------- dates & cycles (today is read automatically from the device clock) ----------
 const pad = n => String(n).padStart(2, "0");
 const ds = x => `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`;
@@ -129,18 +138,21 @@ function boundary(d, k){   // start date of cycle number k
   return ds(new Date(y, m - 1, dd + k * (+d.cycle === 1 ? 7 : 15)));
 }
 function dueIdx(d, t){ if (t < d.startDate) return 0; let k = 0; while (boundary(d, k + 1) <= t && k < 3000) k++; return k; }
-
+// days needed -> number of cycles, always rounded UP (1 week cycle: 12 days = 1.7 -> 2, 8 days = 1.1 -> 2, 15 days = 2.1 -> 3)
+const cyclesFor = (days, cycle) => Math.max(1, Math.ceil(days / CYCLE_DAYS[cycle]));
+ 
 // ---------- state ----------
 let user = null, profile = null, data = null, users = [], reqs = [], authReady = false, authMode = "login", pendingName = "";
-let tab = "home", rw = 1, rh = "", unsubs = [], unsubUsers = null, reqInit = false, advancing = false;
-const seen = new Set();
+let tab = "home", rw = 1, rh = "", rd = 0, rm = "", unsubs = [], unsubUsers = null, reqInit = false, advancing = false;
+const seen = new Set(), statusSeen = new Map();
 const isAdmin = () => profile?.role === "admin";
 const rosterAll = () => data ? [...data.day, ...data.night] : [];
 const myKey = () => (profile?.name || "").trim().toLowerCase();
 const myRoster = () => rosterAll().find(n => n.toLowerCase() === myKey()) || null;   // roster name linked to this account
 const expired = r => data && r.targetIdx < data.applied;
 const incoming = () => reqs.filter(r => r.status === "pending" && r.toKey === myKey() && !expired(r));
-
+const cycWord = n => `${n} cycle${n > 1 ? "s" : ""}`;
+ 
 // First account ever created becomes admin (claims meta/admin in one transaction); the rest are users.
 async function ensureProfile(u){
   await runTransaction(db, async tx => {
@@ -154,7 +166,7 @@ async function ensureProfile(u){
 }
 onAuthStateChanged(auth, async u => {
   unsubs.forEach(f => f()); unsubs = []; unsubUsers?.(); unsubUsers = null;
-  user = u; profile = null; data = null; users = []; reqs = []; reqInit = false; tab = "home";
+  user = u; profile = null; data = null; users = []; reqs = []; reqInit = false; tab = "home"; seen.clear(); statusSeen.clear();
   if (!u){ authReady = true; return render(); }
   try { await ensureProfile(u); } catch(e){ toast(e.message, 1); }
   unsubs.push(onSnapshot(doc(db, "users", u.uid), s => {
@@ -169,7 +181,13 @@ onAuthStateChanged(auth, async u => {
     reqs = q.docs.map(d => ({id: d.id, ...d.data()})).sort((a, b) => b.createdAt - a.createdAt);
     const fresh = incoming().filter(r => !seen.has(r.id));
     fresh.forEach(r => seen.add(r.id));
-    if (reqInit) fresh.forEach(r => toast(`${r.from} asked you to take the day shift. Open Requests.`));
+    if (reqInit) fresh.forEach(r => notify(`${r.from} sent you a shift request`, `${r.from} asks you to take the DAY shift for ${cycWord(r.cycles || 1)}.${r.message ? " “" + r.message + "”" : ""} Open Requests.`));
+    // tell the requester when their request was answered
+    reqs.filter(r => r.requesterUid === user?.uid).forEach(r => {
+      const was = statusSeen.get(r.id);
+      if (reqInit && was === "pending" && (r.status === "accepted" || r.status === "declined")) notify(`${r.to} ${r.status} your request`);
+      statusSeen.set(r.id, r.status);
+    });
     reqInit = true; render();
   }));
   authReady = true; render();
@@ -183,10 +201,11 @@ async function mutate(fn){   // fn(current) -> new data | null (delete) | undefi
     return true;
   } catch(e){ toast(e.message, 1); return false; }
 }
-
+ 
 // ---------- rotation logic ----------
 const hasDebt = (d, who, to) => d.debts.some(x => x.who === who && x.to === to);
 const dropDebt = (d, who, to) => { const i = d.debts.findIndex(x => x.who === who && x.to === to); if (i > -1) d.debts.splice(i, 1); };
+const addDebt = (d, who, to) => { if (hasDebt(d, to, who)) dropDebt(d, to, who); else d.debts.push({who, to}); };
 const busyOf = sw => new Set(sw.flatMap(s => [s.to_day, s.to_night]));
 function rotate(day, night){ const a = [...day, ...night]; return [a.slice(night.length), a.slice(0, night.length)]; }
 function applySwaps(day, night, swaps){
@@ -204,10 +223,13 @@ function nextSwaps(d){
 }
 function advance(d, t){   // move forward one cycle at a time until caught up with today's date
   const target = dueIdx(d, t); let changed = false;
+  d.later = d.later || {};
   while (d.applied < target){
     const swaps = nextSwaps(d);
     swaps.filter(s => s.repay).forEach(s => dropDebt(d, s.to_day, s.to_night));
-    [d.day, d.night] = rotate(d.day, d.night); d.current = swaps; d.next = []; d.applied++; changed = true;
+    swaps.filter(s => s.pend).forEach(s => { addDebt(d, s.to_night, s.to_day); delete s.pend; });   // debt for far-future swaps starts when the swap happens
+    [d.day, d.night] = rotate(d.day, d.night); d.current = swaps; d.applied++; changed = true;
+    d.next = d.later[d.applied + 1] || []; delete d.later[d.applied + 1];
   }
   return changed;
 }
@@ -217,18 +239,48 @@ async function checkAdvance(){
 }
 setInterval(checkAdvance, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkAdvance(); });
-
-function requestOptions(d, person, when){
-  const swaps = when === 1 ? d.current : nextSwaps(d);
-  const base = when === 1 ? [d.day, d.night] : rotate(d.day, d.night), busy = busyOf(swaps);
-  if (busy.has(person)) return {err: `${person} already has a swap in this shift.`};
-  const [, night] = applySwaps(...base, swaps);
-  if (night.includes(person)) return {err: `${person} is already on night in this shift.`};
-  let opts = night.filter(n => !busy.has(n)).sort((a, b) => !hasDebt(d, a, person) - !hasDebt(d, b, person));
-  if (d.debts.filter(x => x.who === person).length >= MAX_OWED) opts = opts.filter(n => hasDebt(d, n, person));
-  return opts.length ? {opts} : {err: "No one can help (or you already owe too many cycles)."};
+ 
+// swaps already planned for the cycle `off` cycles from the current one (0 = current, 1 = next, 2+ = later)
+function swapsFor(d, off){
+  if (off === 0) return d.current;
+  if (off === 1) return nextSwaps(d);
+  return d.later?.[d.applied + off] || [];
 }
-
+// which of the cycles start..start+n-1 can `who` (needs NIGHT) swap with `to` (takes DAY)?
+function planOffsets(d, who, to, start, n){
+  const out = [];
+  for (let i = 0; i < n; i++){
+    const off = start + i, sw = swapsFor(d, off), busy = busyOf(sw);
+    let day = d.day, night = d.night;
+    for (let k = 0; k < off; k++) [day, night] = rotate(day, night);
+    [day, night] = applySwaps(day, night, sw);
+    if (!busy.has(who) && !busy.has(to) && day.includes(who) && night.includes(to)) out.push(off);
+  }
+  return out;
+}
+function requestOptions(d, person, start, n){
+  const owed = d.debts.filter(x => x.who === person).length, opts = [];
+  for (const h of rosterAll().filter(x => x !== person)){
+    const offs = planOffsets(d, person, h, start, n);
+    if (!offs.length) continue;
+    if (!hasDebt(d, h, person) && owed + offs.length > MAX_OWED) continue;   // too many cycles owed
+    opts.push({name: h, cycles: offs.length});
+  }
+  opts.sort((a, b) => !hasDebt(d, a.name, person) - !hasDebt(d, b.name, person));
+  return opts.length ? {opts} : {err: "No one can cover this period (you may already be on night, or you would owe too many cycles)."};
+}
+function applyPlan(d, from, to, start, n){   // returns how many cycles were actually swapped
+  d.later = d.later || {};
+  const offs = planOffsets(d, from, to, start, n);
+  for (const off of offs){
+    const s = {to_day: to, to_night: from, repay: false};
+    if (off === 0){ d.current.push(s); addDebt(d, from, to); }
+    else if (off === 1){ d.next.push(s); addDebt(d, from, to); }
+    else { s.pend = true; (d.later[d.applied + off] = d.later[d.applied + off] || []).push(s); }
+  }
+  return offs.length;
+}
+ 
 // ---------- views ----------
 const names = t => t.split(",").map(n => n.trim()).filter(Boolean).map(title);
 function shiftCard(head, sub, day, night, swaps){
@@ -241,36 +293,54 @@ function shiftCard(head, sub, day, night, swaps){
 const notReady = () => `<div class="card"><h2>Shifts not set up yet</h2>` + (isAdmin()
   ? `<p class="muted">Enter the shift lists and the start date on the Admin page.</p><button class="p" data-tab="admin">Go to Admin</button>`
   : `<p class="muted">Please ask an admin to set up the shifts.</p>`) + "</div>";
+const cycText = () => {
+  const cd = CYCLE_DAYS[data.cycle], days = Math.max(rd, 0);
+  if (days < 1) return "Enter how many days you need.";
+  const n = cyclesFor(days, data.cycle), ratio = Math.round(days / cd * 10) / 10;
+  return `${days} days ÷ ${cd} = ${ratio} → counted as ${cycWord(n)} (${CYCLES[data.cycle]} each).`;
+};
+const startLbl = r => `from ${fmt(boundary(data, r.targetIdx))}`;
 const views = {
   home(){
     const cur = boundary(data, data.applied), nxt = boundary(data, data.applied + 1);
     const [cd, cn] = applySwaps(data.day, data.night, data.current);
     const ns = nextSwaps(data), [nd, nn] = applySwaps(...rotate(data.day, data.night), ns);
+    const later = Object.entries(data.later || {}).filter(([k, s]) => s.length && +k > data.applied + 1).sort((a, b) => a[0] - b[0]);
     return (today() < data.startDate ? `<div class="card"><b>Rotation starts on ${fmt(data.startDate)}.</b></div>` : "") +
       shiftCard("Current shift", `${fmt(cur)} – ${fmt(addDay(nxt, -1))}`, cd, cn, data.current) +
       shiftCard("Next shift", `Starts ${fmt(nxt)}`, nd, nn, ns) +
+      (later.length ? `<div class="card"><h2>Approved for later shifts</h2>` + later.map(([k, s]) =>
+        `<div class="muted" style="margin-top:8px"><b>${fmt(boundary(data, +k))}</b></div><ul>` + s.map(x => `<li>${esc(x.to_day)} → DAY, ${esc(x.to_night)} → NIGHT</li>`).join("") + "</ul>").join("") + "</div>" : "") +
       `<p class="muted" style="text-align:center">Shifts change automatically every ${CYCLES[data.cycle]}.</p>`;
   },
   request(){
     const inc = incoming(), me = myRoster(), mine = reqs.filter(r => r.requesterUid === user.uid).slice(0, 8);
     const label = r => expired(r) && r.status === "pending" ? "expired" : r.status;
+    if (!rd) rd = CYCLE_DAYS[data.cycle];
+    const n = cyclesFor(rd, data.cycle);
+    const canAsk = "Notification" in window && Notification.permission === "default";
     let h = `<div class="card"><h2>Incoming requests</h2>` + (inc.length ? inc.map(r =>
-      `<div class="urow"><div><b>${esc(r.from)}</b> needs the NIGHT shift and asks you to take the DAY shift <span class="muted">(${r.targetIdx === data.applied ? "current" : "next"} shift)</span></div>
+      `<div class="urow" style="align-items:flex-start"><div><b>${esc(r.from)}</b> needs the NIGHT shift and asks you to take the DAY shift for <b>${cycWord(r.cycles || 1)}</b>${r.days ? ` (${r.days} days)` : ""} <span class="muted">${esc(startLbl(r))}</span>
+        ${r.message ? `<div class="note">${esc(r.message)}</div>` : ""}</div>
        <div style="white-space:nowrap"><button class="sm go" data-act="accept" data-id="${r.id}">Accept</button> <button class="sm" data-act="decline" data-id="${r.id}">Decline</button></div></div>`).join("")
-      : `<p class="muted">No pending requests for you.</p>`) + "</div>";
+      : `<p class="muted">No pending requests for you.</p>`) +
+      (canAsk ? `<button class="p sec" data-act="notif">Turn on alerts for new requests</button>` : "") + "</div>";
     h += `<div class="card"><h2>Ask someone to cover</h2>`;
     if (!me) h += `<p class="muted">Your account name “${esc(profile.name)}” is not in the shift roster. Ask an admin to use the same name in the roster.</p>`;
     else {
-      const r = requestOptions(data, me, rw);
-      if (r.opts && !r.opts.includes(rh)) rh = r.opts[0];
+      const r = requestOptions(data, me, rw - 1, n);
+      if (r.opts && !r.opts.some(o => o.name === rh)) rh = r.opts[0].name;
       h += `<p class="muted" style="margin:0">You (${esc(me)}) need the NIGHT shift. The person you pick must accept from their own account.</p>
-        <label>For which shift?</label><select data-bind="rw"><option value="1" ${rw === 1 ? "selected" : ""}>Current</option><option value="2" ${rw === 2 ? "selected" : ""}>Next</option></select>` +
+        <label>Starting from</label><select data-bind="rw"><option value="1" ${rw === 1 ? "selected" : ""}>Current shift</option><option value="2" ${rw === 2 ? "selected" : ""}>Next shift</option></select>
+        <label>Number of days needed</label><input type="number" min="1" step="1" inputmode="numeric" data-bind="rd" value="${rd || ""}">
+        <p class="muted" id="cyc" style="margin:4px 0 0">${esc(cycText())}</p>` +
         (r.err ? `<p class="err">${esc(r.err)}</p>` :
-          `<label>Who can do DAY shift instead?</label><select data-bind="rh">${r.opts.map(n => `<option value="${esc(n)}" ${n === rh ? "selected" : ""}>${esc(n)}${hasDebt(data, n, me) ? " (owes you)" : ""}</option>`).join("")}</select>
+          `<label>Send request to (takes DAY shift)</label><select data-bind="rh">${r.opts.map(o => `<option value="${esc(o.name)}" ${o.name === rh ? "selected" : ""}>${esc(o.name)}${hasDebt(data, o.name, me) ? " (owes you)" : ""}${o.cycles < n ? ` – only ${o.cycles} of ${n} cycles` : ""}</option>`).join("")}</select>
+           <label>Message (optional)</label><textarea data-bind="rm" rows="3" maxlength="300" placeholder="Reason or note for this request">${esc(rm)}</textarea>
            <button class="p" data-act="send">Send request</button>`);
     }
     h += `</div><div class="card"><h2>My requests</h2>` + (mine.length ? mine.map(r =>
-      `<div class="urow"><div>To <b>${esc(r.to)}</b> · ${r.targetIdx === data.applied ? "current" : "next"} shift<br><span class="badge ${label(r)}">${label(r)}</span></div>` +
+      `<div class="urow"><div>To <b>${esc(r.to)}</b> · ${cycWord(r.cycles || 1)}${r.days ? ` (${r.days} days)` : ""} · ${esc(startLbl(r))}<br><span class="badge ${label(r)}">${label(r)}</span>${r.message ? `<div class="note">${esc(r.message)}</div>` : ""}</div>` +
       (r.status === "pending" && !expired(r) ? `<button class="sm" data-act="cancel" data-id="${r.id}">Cancel</button>` : "") + "</div>").join("") : `<p class="muted">You haven't sent any requests.</p>`) + "</div>";
     return h;
   },
@@ -329,7 +399,7 @@ function render(){
   document.title = (n ? `(${n}) ` : "") + "Elite Technologies – Shift Rotation";
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
 }
-
+ 
 // ---------- events ----------
 const setStatus = (id, status) => updateDoc(doc(db, "requests", id), {status, decidedAt: Date.now()});
 const acts = {
@@ -347,6 +417,10 @@ const acts = {
     try { await sendPasswordResetEmail(auth, em); toast("Password reset email sent."); } catch(e){ toast(errMsg(e), 1); }
   },
   logout(){ signOut(auth); },
+  async notif(){
+    try { const p = await Notification.requestPermission(); toast(p === "granted" ? "Alerts turned on." : "Alerts are blocked in your browser settings.", p !== "granted"); } catch(e){ toast(e.message, 1); }
+    render();
+  },
   async setup(){
     if (!isAdmin()) return;
     const day = names($("d").value), night = names($("n").value), all = [...day, ...night], cycle = +$("c").value, startDate = $("sd").value;
@@ -357,21 +431,26 @@ const acts = {
     if (all.length !== new Set(all).size) return toast("A name is repeated. Please enter again.", 1);
     if (!startDate) return toast("Please choose the start date.", 1);
     if (data && !confirm("This replaces the lists and clears all history. Continue?")) return;
-    if (await mutate(() => ({day, night, cycle, startDate, minDay, minNight, applied: 0, debts: [], current: [], next: [], setupAt: Date.now()}))){ toast("Shifts saved."); tab = "home"; render(); }
+    if (await mutate(() => ({day, night, cycle, startDate, minDay, minNight, applied: 0, debts: [], current: [], next: [], later: {}, setupAt: Date.now()}))){ rd = 0; toast("Shifts saved."); tab = "home"; render(); }
   },
   async reset(){ if (isAdmin() && confirm("This deletes all history. Continue?")) if (await mutate(() => null)) toast("Everything was reset."); },
   async role(a){ try { await updateDoc(doc(db, "users", a.dataset.uid), {role: a.dataset.to}); } catch(e){ toast(e.message, 1); } },
   async send(){
-    const me = myRoster(), r = me && requestOptions(data, me, rw);
-    if (!r || r.err || !r.opts.includes(rh)) return toast(r?.err || "That swap is not possible.", 1);
+    const me = myRoster();
+    if (!me) return toast("Your name is not in the roster.", 1);
+    if (!(rd >= 1)) return toast("Enter how many days you need.", 1);
+    const n = cyclesFor(rd, data.cycle), r = requestOptions(data, me, rw - 1, n);
+    if (r.err || !r.opts.some(o => o.name === rh)) return toast(r.err || "That swap is not possible.", 1);
     try {
       await addDoc(collection(db, "requests"), {requesterUid: user.uid, from: me, to: rh, toKey: rh.toLowerCase(),
-        targetIdx: data.applied + (rw === 2 ? 1 : 0), status: "pending", createdAt: Date.now()});
-      toast(`Request sent to ${rh}. They must accept it.`);
+        targetIdx: data.applied + (rw === 2 ? 1 : 0), days: rd, cycles: n, message: rm.trim().slice(0, 300), status: "pending", createdAt: Date.now()});
+      toast(`Request sent to ${rh} for ${cycWord(n)}. They must accept it.`);
+      rm = ""; render();
     } catch(e){ toast(e.message, 1); }
   },
   async accept(a){   // only the requested person can do this (enforced by Firestore rules)
     const rref = doc(db, "requests", a.dataset.id);
+    let done = 0, asked = 1;
     try {
       await runTransaction(db, async tx => {
         const rs = await tx.get(rref), ss = await tx.get(sref);
@@ -381,13 +460,12 @@ const acts = {
         advance(d, today());
         const diff = r.targetIdx - d.applied;
         if (diff !== 0 && diff !== 1) throw new Error("This request has expired.");
-        const when = diff === 0 ? 1 : 2, chk = requestOptions(d, r.from, when);
-        if (chk.err || !chk.opts.includes(r.to)) throw new Error(chk.err || "This swap is no longer possible.");
-        d[when === 1 ? "current" : "next"].push({to_day: r.to, to_night: r.from, repay: false});
-        if (hasDebt(d, r.to, r.from)) dropDebt(d, r.to, r.from); else d.debts.push({who: r.from, to: r.to});
+        asked = r.cycles || 1;
+        done = applyPlan(d, r.from, r.to, diff, asked);
+        if (!done) throw new Error("This swap is no longer possible.");
         tx.set(sref, d); tx.update(rref, {status: "accepted", decidedAt: Date.now()});
       });
-      toast("Request accepted. Shifts updated.");
+      toast(done < asked ? `Accepted. ${done} of ${asked} cycles could be swapped.` : "Request accepted. Shifts updated.");
     } catch(e){ toast(e.message, 1); }
   },
   async decline(a){ try { await setStatus(a.dataset.id, "declined"); toast("Request declined."); } catch(e){ toast(e.message, 1); } },
@@ -400,12 +478,20 @@ document.addEventListener("click", e => {
 document.addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target.matches("#em,#pw,#nm")) acts[authMode]();
 });
+document.addEventListener("input", e => {   // keep typed values (no re-render, so typing is not interrupted)
+  const k = e.target.dataset.bind;
+  if (k === "rm") rm = e.target.value;
+  else if (k === "rd"){ rd = parseInt(e.target.value, 10) || 0; const c = $("cyc"); if (c) c.textContent = cycText(); }
+});
 document.addEventListener("change", e => {
-  const k = e.target.dataset.bind; if (!k) return;
-  if (k === "rw"){ rw = +e.target.value; rh = ""; } else rh = e.target.value;
+  const k = e.target.dataset.bind; if (!k || k === "rm") return;
+  if (k === "rw"){ rw = +e.target.value; rh = ""; }
+  else if (k === "rd") rh = "";
+  else rh = e.target.value;
   render();
 });
 render();
 </script>
 </body>
 </html>
+ 
