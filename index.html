@@ -83,7 +83,7 @@ if (!/^https?:$/.test(location.protocol)){
 const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
 const sref = doc(db, "shiftRotation", "state");
 
-const NIGHT_COUNT = 4, MAX_OWED = 2;
+const MAX_OWED = 2;
 const CYCLES = {1: "1 week", 2: "15 days", 3: "1 month"};
 const LOGO_FALLBACK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%232f5bea'/%3E%3Cpath d='M20 18h24v6H27v6h15v6H27v6h17v6H20z' fill='%23fff'/%3E%3C/svg%3E";
 const I = {
@@ -188,7 +188,7 @@ async function mutate(fn){   // fn(current) -> new data | null (delete) | undefi
 const hasDebt = (d, who, to) => d.debts.some(x => x.who === who && x.to === to);
 const dropDebt = (d, who, to) => { const i = d.debts.findIndex(x => x.who === who && x.to === to); if (i > -1) d.debts.splice(i, 1); };
 const busyOf = sw => new Set(sw.flatMap(s => [s.to_day, s.to_night]));
-function rotate(day, night){ const a = [...day, ...night]; return [a.slice(NIGHT_COUNT), a.slice(0, NIGHT_COUNT)]; }
+function rotate(day, night){ const a = [...day, ...night]; return [a.slice(night.length), a.slice(0, night.length)]; }
 function applySwaps(day, night, swaps){
   day = [...day]; night = [...night];
   for (const s of swaps){ day[day.indexOf(s.to_night)] = s.to_day; night[night.indexOf(s.to_day)] = s.to_night; }
@@ -292,7 +292,9 @@ const views = {
     const v = k => esc(data ? data[k].join(", ") : ""), roster = rosterAll().map(n => n.toLowerCase());
     return `<div class="card"><h2>Setup shifts</h2><p class="muted">Saving replaces the lists and clears all history. Shifts then change automatically on the cycle dates.</p>
       <label>DAY shift names (comma separated)</label><textarea id="d" rows="2">${v("day")}</textarea>
-      <label>NIGHT shift names (exactly ${NIGHT_COUNT})</label><textarea id="n" rows="2">${v("night")}</textarea>
+      <label>Minimum people required in DAY shift</label><input id="md" type="number" min="1" step="1" value="${data?.minDay || 1}">
+      <label>NIGHT shift names (comma separated)</label><textarea id="n" rows="2">${v("night")}</textarea>
+      <label>Minimum people required in NIGHT shift</label><input id="mn" type="number" min="1" step="1" value="${data?.minNight || 1}">
       <label>Cycle</label><select id="c">${Object.entries(CYCLES).map(([k, x]) => `<option value="${k}" ${data && data.cycle == k ? "selected" : ""}>${x}</option>`).join("")}</select>
       <label>Start date of this shift</label><input id="sd" type="date" value="${data?.startDate || today()}">
       <button class="p" data-act="setup">Save shifts</button></div>
@@ -347,11 +349,14 @@ const acts = {
   async setup(){
     if (!isAdmin()) return;
     const day = names($("d").value), night = names($("n").value), all = [...day, ...night], cycle = +$("c").value, startDate = $("sd").value;
-    if (night.length !== NIGHT_COUNT) return toast(`Night shift must have exactly ${NIGHT_COUNT} people.`, 1);
+    const minDay = parseInt($("md").value, 10), minNight = parseInt($("mn").value, 10);
+    if (!(minDay >= 1) || !(minNight >= 1)) return toast("Minimum people must be at least 1 for both shifts.", 1);
+    if (day.length < minDay) return toast(`Day shift needs at least ${minDay} ${minDay === 1 ? "person" : "people"} (you entered ${day.length}).`, 1);
+    if (night.length < minNight) return toast(`Night shift needs at least ${minNight} ${minNight === 1 ? "person" : "people"} (you entered ${night.length}).`, 1);
     if (all.length !== new Set(all).size) return toast("A name is repeated. Please enter again.", 1);
     if (!startDate) return toast("Please choose the start date.", 1);
     if (data && !confirm("This replaces the lists and clears all history. Continue?")) return;
-    if (await mutate(() => ({day, night, cycle, startDate, applied: 0, debts: [], current: [], next: [], setupAt: Date.now()}))){ toast("Shifts saved."); tab = "home"; render(); }
+    if (await mutate(() => ({day, night, cycle, startDate, minDay, minNight, applied: 0, debts: [], current: [], next: [], setupAt: Date.now()}))){ toast("Shifts saved."); tab = "home"; render(); }
   },
   async reset(){ if (isAdmin() && confirm("This deletes all history. Continue?")) if (await mutate(() => null)) toast("Everything was reset."); },
   async role(a){ try { await updateDoc(doc(db, "users", a.dataset.uid), {role: a.dataset.to}); } catch(e){ toast(e.message, 1); } },
