@@ -12,12 +12,13 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%}
 body{background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-top:env(safe-area-inset-top,0)}
-header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--line)}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--line)}
 header img{width:38px;height:38px;border-radius:10px;object-fit:cover;background:var(--accent)}
 header h1{font-size:1.02rem;margin:0;line-height:1.15}header small{color:var(--muted);font-size:.78rem}
 .grow{flex:1}
 #sync{width:10px;height:10px;border-radius:50%;background:var(--muted)}#sync.on{background:var(--ok)}
-.ib{border:0;background:none;color:var(--muted);padding:4px;display:flex}.ib svg{width:26px;height:26px}.ib.on{color:var(--accent)}
+.ib{position:relative;border:0;background:none;color:var(--muted);padding:4px;display:flex}.ib svg{width:26px;height:26px}.ib.on{color:var(--accent)}
+.ib b{position:absolute;top:-2px;right:-3px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--bad);color:#fff;font-size:.68rem;line-height:17px;text-align:center}
 main{max-width:640px;margin:0 auto;padding:14px 14px calc(88px + env(safe-area-inset-bottom,0))}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
 h2{font-size:1rem;margin:0 0 8px}
@@ -30,11 +31,12 @@ input,select,textarea{width:100%;padding:11px;border:1px solid var(--line);borde
 button.p{width:100%;margin-top:14px;padding:12px;border:0;border-radius:10px;background:var(--accent);color:#fff;font:inherit;font-weight:700}
 button.p.danger{background:var(--bad)}button.p.sec{background:transparent;color:var(--text);border:1px solid var(--line)}
 button.sm{padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--text);font:inherit;font-size:.8rem}
+button.sm.go{background:var(--accent);border-color:var(--accent);color:#fff}
 a{color:var(--accent)}
 ul{margin:8px 0 0;padding-left:18px}li{margin:4px 0}
 .muted{color:var(--muted);font-size:.9rem}.err{color:var(--bad);font-weight:600}
 .badge{display:inline-block;padding:1px 9px;border-radius:999px;background:var(--accent);color:#fff;font-size:.72rem;font-weight:700;text-transform:uppercase}
-.badge.user{background:var(--muted)}
+.badge.user,.badge.pending,.badge.cancelled,.badge.expired{background:var(--muted)}.badge.accepted{background:var(--ok)}.badge.declined{background:var(--bad)}
 .urow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--line)}
 .me{text-align:center}.me .av{width:76px;height:76px;margin:6px auto 10px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:700}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0);z-index:6}
@@ -50,6 +52,7 @@ nav button svg{width:24px;height:24px}nav button.on{color:var(--accent)}
   <img id="logo" alt="Elite Technologies logo">
   <div class="grow"><h1>Elite Technologies</h1><small>Shift Rotation</small></div>
   <span id="sync"></span>
+  <button class="ib" id="bellBtn" data-tab="request" title="Requests" hidden></button>
   <button class="ib" id="adminBtn" data-tab="admin" title="Admin" hidden></button>
 </header>
 <main id="view"></main>
@@ -61,7 +64,7 @@ nav button svg{width:24px;height:24px}nav button.on{color:var(--accent)}
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
 import {getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
-import {getFirestore, doc, collection, onSnapshot, runTransaction, updateDoc} from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
+import {getFirestore, doc, collection, onSnapshot, runTransaction, updateDoc, addDoc} from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAomrK43brAk9TWWQS8KI2xS5aR1BDmLOE",
@@ -74,7 +77,7 @@ const firebaseConfig = {
 const LOGO_URL = "https://placehold.co/96x96/2f5bea/ffffff?text=ET";   // replace with your real logo URL later
 
 if (!/^https?:$/.test(location.protocol)){
-  document.getElementById("view").innerHTML = '<div class="card"><h2>Open this app over http(s)</h2><p class="muted">Firebase sign-in does not work when the page is opened as a file or in a sandboxed preview. Use GitHub Pages, or run <code>python -m http.server 8000</code> in this folder and open <code>http://localhost:8000</code> (or use the VS Code “Live Server” extension).</p></div>';
+  document.getElementById("view").innerHTML = '<div class="card"><h2>Open this app over http(s)</h2><p class="muted">Firebase sign-in does not work when the page is opened as a file or in a sandboxed preview. Use GitHub Pages, or run <code>python -m http.server 8000</code> in this folder and open <code>http://localhost:8000</code>.</p></div>';
   throw new Error("Unsupported origin: " + location.protocol);
 }
 const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
@@ -89,6 +92,7 @@ const I = {
   balance: '<path d="M12 3v18M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/>',
   profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>',
   admin: '<path d="M12 3l8 3v6c0 4.5-3.3 8-8 9-4.7-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  bell: '<path d="M18 16v-5a6 6 0 1 0-12 0v5l-2 2h16zM10 21h4"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'
 };
@@ -102,35 +106,55 @@ logo.src = LOGO_URL;
 
 function $(id){ return document.getElementById(id); }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const title = n => n.trim().toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
 function toast(t, bad){
   $("toast")?.remove();
   const e = document.createElement("div"); e.id = "toast"; e.className = bad ? "bad" : ""; e.textContent = t;
-  document.body.append(e); setTimeout(() => e.remove(), 3500);
+  document.body.append(e); setTimeout(() => e.remove(), 4000);
 }
 const AUTH_MSG = {"auth/invalid-credential": "Wrong email or password.", "auth/email-already-in-use": "That email is already registered.",
   "auth/weak-password": "Password must be at least 6 characters.", "auth/invalid-email": "Invalid email address.", "auth/too-many-requests": "Too many attempts. Try again later."};
 const errMsg = e => AUTH_MSG[e.code] || (e.code ? e.code.replace("auth/", "").replace(/-/g, " ") : e.message);
 
-// ---------- state ----------
-let user = null, profile = null, data = null, users = [], authReady = false, authMode = "login", pendingName = "";
-let tab = "home", rp = "", rw = 1, rh = "", unsubs = [], unsubUsers = null;
-const isAdmin = () => profile?.role === "admin";
+// ---------- dates & cycles (today is read automatically from the device clock) ----------
+const pad = n => String(n).padStart(2, "0");
+const ds = x => `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`;
+const today = () => ds(new Date());
+const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const addDay = (s, n) => { const x = parse(s); x.setDate(x.getDate() + n); return ds(x); };
+const fmt = s => parse(s).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"});
+function boundary(d, k){   // start date of cycle number k
+  const [y, m, dd] = d.startDate.split("-").map(Number);
+  if (+d.cycle === 3) return ds(new Date(y, m - 1 + k, Math.min(dd, new Date(y, m + k, 0).getDate())));
+  return ds(new Date(y, m - 1, dd + k * (+d.cycle === 1 ? 7 : 15)));
+}
+function dueIdx(d, t){ if (t < d.startDate) return 0; let k = 0; while (boundary(d, k + 1) <= t && k < 3000) k++; return k; }
 
-// Admin rule: the FIRST account ever created becomes admin (it claims meta/admin in one transaction).
-// Every later account is a normal user. Admins can promote/demote others on the Admin page.
+// ---------- state ----------
+let user = null, profile = null, data = null, users = [], reqs = [], authReady = false, authMode = "login", pendingName = "";
+let tab = "home", rw = 1, rh = "", unsubs = [], unsubUsers = null, reqInit = false, advancing = false;
+const seen = new Set();
+const isAdmin = () => profile?.role === "admin";
+const rosterAll = () => data ? [...data.day, ...data.night] : [];
+const myKey = () => (profile?.name || "").trim().toLowerCase();
+const myRoster = () => rosterAll().find(n => n.toLowerCase() === myKey()) || null;   // roster name linked to this account
+const expired = r => data && r.targetIdx < data.applied;
+const incoming = () => reqs.filter(r => r.status === "pending" && r.toKey === myKey() && !expired(r));
+
+// First account ever created becomes admin (claims meta/admin in one transaction); the rest are users.
 async function ensureProfile(u){
   await runTransaction(db, async tx => {
     const uref = doc(db, "users", u.uid), aref = doc(db, "meta", "admin");
     const us = await tx.get(uref), as = await tx.get(aref);
     if (us.exists()) return;
     const first = !as.exists();
-    tx.set(uref, {email: u.email, name: pendingName || u.email.split("@")[0], role: first ? "admin" : "user", createdAt: Date.now()});
+    tx.set(uref, {email: u.email, name: pendingName || title(u.email.split("@")[0]), role: first ? "admin" : "user", createdAt: Date.now()});
     if (first) tx.set(aref, {uid: u.uid});
   });
 }
 onAuthStateChanged(auth, async u => {
   unsubs.forEach(f => f()); unsubs = []; unsubUsers?.(); unsubUsers = null;
-  user = u; profile = null; data = null; users = []; tab = "home";
+  user = u; profile = null; data = null; users = []; reqs = []; reqInit = false; tab = "home";
   if (!u){ authReady = true; return render(); }
   try { await ensureProfile(u); } catch(e){ toast(e.message, 1); }
   unsubs.push(onSnapshot(doc(db, "users", u.uid), s => {
@@ -139,15 +163,22 @@ onAuthStateChanged(auth, async u => {
       q => { users = q.docs.map(d => ({id: d.id, ...d.data()})).sort((a, b) => a.createdAt - b.createdAt); render(); });
     render();
   }));
-  unsubs.push(onSnapshot(sref, s => { data = s.exists() ? s.data() : null; $("sync").classList.add("on"); render(); },
+  unsubs.push(onSnapshot(sref, s => { data = s.exists() ? s.data() : null; $("sync").classList.add("on"); render(); checkAdvance(); },
     e => toast("Database error: " + e.message, 1)));
+  unsubs.push(onSnapshot(collection(db, "requests"), q => {
+    reqs = q.docs.map(d => ({id: d.id, ...d.data()})).sort((a, b) => b.createdAt - a.createdAt);
+    const fresh = incoming().filter(r => !seen.has(r.id));
+    fresh.forEach(r => seen.add(r.id));
+    if (reqInit) fresh.forEach(r => toast(`${r.from} asked you to take the day shift. Open Requests.`));
+    reqInit = true; render();
+  }));
   authReady = true; render();
 });
-async function mutate(fn){   // fn(currentData) -> new data, or null to delete
+async function mutate(fn){   // fn(current) -> new data | null (delete) | undefined (no change)
   try {
     await runTransaction(db, async tx => {
       const s = await tx.get(sref), r = fn(s.exists() ? s.data() : null);
-      r === null ? tx.delete(sref) : tx.set(sref, r);
+      if (r === null) tx.delete(sref); else if (r !== undefined) tx.set(sref, r);
     });
     return true;
   } catch(e){ toast(e.message, 1); return false; }
@@ -171,6 +202,22 @@ function nextSwaps(d){
     }
   return swaps;
 }
+function advance(d, t){   // move forward one cycle at a time until caught up with today's date
+  const target = dueIdx(d, t); let changed = false;
+  while (d.applied < target){
+    const swaps = nextSwaps(d);
+    swaps.filter(s => s.repay).forEach(s => dropDebt(d, s.to_day, s.to_night));
+    [d.day, d.night] = rotate(d.day, d.night); d.current = swaps; d.next = []; d.applied++; changed = true;
+  }
+  return changed;
+}
+async function checkAdvance(){
+  if (!data?.startDate || advancing || !advance(structuredClone(data), today())) return;
+  advancing = true; await mutate(d => advance(d, today()) ? d : undefined); advancing = false;
+}
+setInterval(checkAdvance, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkAdvance(); });
+
 function requestOptions(d, person, when){
   const swaps = when === 1 ? d.current : nextSwaps(d);
   const base = when === 1 ? [d.day, d.night] : rotate(d.day, d.night), busy = busyOf(swaps);
@@ -183,56 +230,73 @@ function requestOptions(d, person, when){
 }
 
 // ---------- views ----------
-const names = t => t.split(",").map(n => n.trim()).filter(Boolean).map(n => n.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()));
-function shiftCard(title, day, night, swaps){
+const names = t => t.split(",").map(n => n.trim()).filter(Boolean).map(title);
+function shiftCard(head, sub, day, night, swaps){
   const chips = l => l.map(n => `<span class="chip">${esc(n)}</span>`).join("");
-  return `<div class="card"><h2>${title}</h2>
+  return `<div class="card"><h2>${head}</h2><p class="muted" style="margin:0">${sub}</p>
     <div class="lbl d">${svg("sun")}Day</div><div>${chips(day)}</div>
     <div class="lbl n">${svg("moon")}Night</div><div>${chips(night)}</div>` +
     (swaps.length ? "<ul>" + swaps.map(s => `<li>${esc(s.to_day)} → DAY, ${esc(s.to_night)} → NIGHT <span class="muted">(${s.repay ? "compensation" : "important work"})</span></li>`).join("") + "</ul>" : "") + "</div>";
 }
-const noData = () => `<div class="card"><h2>Shifts not set up yet</h2>` + (isAdmin()
-  ? `<p class="muted">Enter the shift lists on the Admin page to begin.</p><button class="p" data-tab="admin">Go to Admin</button>`
+const notReady = () => `<div class="card"><h2>Shifts not set up yet</h2>` + (isAdmin()
+  ? `<p class="muted">Enter the shift lists and the start date on the Admin page.</p><button class="p" data-tab="admin">Go to Admin</button>`
   : `<p class="muted">Please ask an admin to set up the shifts.</p>`) + "</div>";
 const views = {
   home(){
-    const c = CYCLES[data.cycle], [cd, cn] = applySwaps(data.day, data.night, data.current);
+    const cur = boundary(data, data.applied), nxt = boundary(data, data.applied + 1);
+    const [cd, cn] = applySwaps(data.day, data.night, data.current);
     const ns = nextSwaps(data), [nd, nn] = applySwaps(...rotate(data.day, data.night), ns);
-    return shiftCard(`Current shift · ${c}`, cd, cn, data.current) + shiftCard(`Next shift · after ${c}`, nd, nn, ns) +
-      `<button class="p" data-act="next">Move to next shift</button>`;
+    return (today() < data.startDate ? `<div class="card"><b>Rotation starts on ${fmt(data.startDate)}.</b></div>` : "") +
+      shiftCard("Current shift", `${fmt(cur)} – ${fmt(addDay(nxt, -1))}`, cd, cn, data.current) +
+      shiftCard("Next shift", `Starts ${fmt(nxt)}`, nd, nn, ns) +
+      `<p class="muted" style="text-align:center">Shifts change automatically every ${CYCLES[data.cycle]}.</p>`;
   },
   request(){
-    const all = [...data.day, ...data.night];
-    if (!all.includes(rp)) rp = all[0];
-    const r = requestOptions(data, rp, rw);
-    if (r.opts && !r.opts.includes(rh)) rh = r.opts[0];
-    return `<div class="card"><h2>Important work request</h2>
-      <label>Who needs the NIGHT shift?</label><select data-bind="rp">${all.map(n => `<option ${n === rp ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
-      <label>For which shift?</label><select data-bind="rw"><option value="1" ${rw === 1 ? "selected" : ""}>Current</option><option value="2" ${rw === 2 ? "selected" : ""}>Next</option></select>` +
-      (r.err ? `<p class="err">${esc(r.err)}</p>` :
-        `<label>Who can do DAY shift instead?</label><select data-bind="rh">${r.opts.map(n => `<option value="${esc(n)}" ${n === rh ? "selected" : ""}>${esc(n)}${hasDebt(data, n, rp) ? " (owes " + esc(rp) + ")" : ""}</option>`).join("")}</select>
-         <button class="p" data-act="add">Helper agrees – add request</button>`) + "</div>";
+    const inc = incoming(), me = myRoster(), mine = reqs.filter(r => r.requesterUid === user.uid).slice(0, 8);
+    const label = r => expired(r) && r.status === "pending" ? "expired" : r.status;
+    let h = `<div class="card"><h2>Incoming requests</h2>` + (inc.length ? inc.map(r =>
+      `<div class="urow"><div><b>${esc(r.from)}</b> needs the NIGHT shift and asks you to take the DAY shift <span class="muted">(${r.targetIdx === data.applied ? "current" : "next"} shift)</span></div>
+       <div style="white-space:nowrap"><button class="sm go" data-act="accept" data-id="${r.id}">Accept</button> <button class="sm" data-act="decline" data-id="${r.id}">Decline</button></div></div>`).join("")
+      : `<p class="muted">No pending requests for you.</p>`) + "</div>";
+    h += `<div class="card"><h2>Ask someone to cover</h2>`;
+    if (!me) h += `<p class="muted">Your account name “${esc(profile.name)}” is not in the shift roster. Ask an admin to use the same name in the roster.</p>`;
+    else {
+      const r = requestOptions(data, me, rw);
+      if (r.opts && !r.opts.includes(rh)) rh = r.opts[0];
+      h += `<p class="muted" style="margin:0">You (${esc(me)}) need the NIGHT shift. The person you pick must accept from their own account.</p>
+        <label>For which shift?</label><select data-bind="rw"><option value="1" ${rw === 1 ? "selected" : ""}>Current</option><option value="2" ${rw === 2 ? "selected" : ""}>Next</option></select>` +
+        (r.err ? `<p class="err">${esc(r.err)}</p>` :
+          `<label>Who can do DAY shift instead?</label><select data-bind="rh">${r.opts.map(n => `<option value="${esc(n)}" ${n === rh ? "selected" : ""}>${esc(n)}${hasDebt(data, n, me) ? " (owes you)" : ""}</option>`).join("")}</select>
+           <button class="p" data-act="send">Send request</button>`);
+    }
+    h += `</div><div class="card"><h2>My requests</h2>` + (mine.length ? mine.map(r =>
+      `<div class="urow"><div>To <b>${esc(r.to)}</b> · ${r.targetIdx === data.applied ? "current" : "next"} shift<br><span class="badge ${label(r)}">${label(r)}</span></div>` +
+      (r.status === "pending" && !expired(r) ? `<button class="sm" data-act="cancel" data-id="${r.id}">Cancel</button>` : "") + "</div>").join("") : `<p class="muted">You haven't sent any requests.</p>`) + "</div>";
+    return h;
   },
   balance(){
     return `<div class="card"><h2>Compensation pending</h2><p class="muted">Repaid automatically on a later shift.</p>` +
       (data.debts.length ? "<ul>" + data.debts.map(x => `<li>${esc(x.who)} owes ${esc(x.to)}: ${CYCLES[data.cycle]} of day shift</li>`).join("") + "</ul>" : `<p class="muted">Nothing pending.</p>`) + "</div>";
   },
   profile(){
+    const me = data ? myRoster() : null;
     return `<div class="card me"><div class="av">${esc((profile.name || "?")[0].toUpperCase())}</div>
       <h2 style="margin:0">${esc(profile.name)}</h2><p class="muted" style="margin:2px 0 8px">${esc(profile.email)}</p>
       <span class="badge ${profile.role}">${profile.role}</span>
+      ${data ? `<p class="muted">${me ? "Linked to roster name: " + esc(me) : "Not linked to the shift roster"}</p>` : ""}
       <button class="p sec" data-act="logout">Sign out</button></div>
       <p class="muted" style="text-align:center">© Elite Technologies</p>`;
   },
   admin(){
     if (!isAdmin()) return `<div class="card"><p class="err">Admins only.</p></div>`;
-    const v = k => esc(data ? data[k].join(", ") : "");
-    return `<div class="card"><h2>Setup shifts</h2><p class="muted">Saving replaces the lists and clears all history.</p>
+    const v = k => esc(data ? data[k].join(", ") : ""), roster = rosterAll().map(n => n.toLowerCase());
+    return `<div class="card"><h2>Setup shifts</h2><p class="muted">Saving replaces the lists and clears all history. Shifts then change automatically on the cycle dates.</p>
       <label>DAY shift names (comma separated)</label><textarea id="d" rows="2">${v("day")}</textarea>
       <label>NIGHT shift names (exactly ${NIGHT_COUNT})</label><textarea id="n" rows="2">${v("night")}</textarea>
       <label>Cycle</label><select id="c">${Object.entries(CYCLES).map(([k, x]) => `<option value="${k}" ${data && data.cycle == k ? "selected" : ""}>${x}</option>`).join("")}</select>
+      <label>Start date of this shift</label><input id="sd" type="date" value="${data?.startDate || today()}">
       <button class="p" data-act="setup">Save shifts</button></div>
-      <div class="card"><h2>Users</h2>` + users.map(u => `<div class="urow"><div><b>${esc(u.name)}</b> <span class="badge ${u.role}">${u.role}</span><br><span class="muted">${esc(u.email)}</span></div>` +
+      <div class="card"><h2>Users</h2><p class="muted">A user can accept requests only if their name matches a roster name.</p>` + users.map(u => `<div class="urow"><div><b>${esc(u.name)}</b> <span class="badge ${u.role}">${u.role}</span><br><span class="muted">${esc(u.email)}${data ? (roster.includes(u.name.toLowerCase()) ? " · in roster" : " · not in roster") : ""}</span></div>` +
         (u.id === user.uid ? "" : `<button class="sm" data-act="role" data-uid="${u.id}" data-to="${u.role === "admin" ? "user" : "admin"}">${u.role === "admin" ? "Remove admin" : "Make admin"}</button>`) + "</div>").join("") + `</div>
       <div class="card"><h2>Reset</h2><p class="muted">Clears the shift lists and all history.</p><button class="p danger" data-act="reset">Reset everything</button></div>`;
   }
@@ -240,33 +304,36 @@ const views = {
 function authView(){
   const su = authMode === "signup";
   return `<div class="card"><h2>${su ? "Create account" : "Sign in"}</h2>
-    ${su ? '<label>Name</label><input id="nm" autocomplete="name">' : ""}
+    ${su ? '<label>Name (same as in the shift roster)</label><input id="nm" autocomplete="name">' : ""}
     <label>Email</label><input id="em" type="email" autocomplete="email">
     <label>Password</label><input id="pw" type="password" autocomplete="${su ? "new-password" : "current-password"}" placeholder="At least 6 characters">
     <button class="p" data-act="${su ? "signup" : "login"}">${su ? "Sign up" : "Sign in"}</button>
     <p class="muted" style="text-align:center">${su ? "Have an account?" : "New here?"} <a href="#" data-act="mode">${su ? "Sign in" : "Create account"}</a>${su ? "" : ' · <a href="#" data-act="forgot">Forgot password?</a>'}</p></div>`;
 }
 function render(){
-  const ok = user && profile, adminTab = tab === "admin";
+  const ok = user && profile, adminTab = tab === "admin", n = ok && data ? incoming().length : 0;
   let html;
   if (!authReady || (user && !profile)) html = '<p class="muted">Loading…</p>';
   else if (!user) html = authView();
-  else if (!data && tab !== "profile" && !adminTab) html = noData();
-  else if (adminTab && !isAdmin()) html = views.admin();
+  else if (!data?.startDate && tab !== "profile" && !adminTab) html = notReady();
   else html = views[tab]();
   $("view").innerHTML = html;
   $("nav").hidden = !ok;
   $("adminBtn").hidden = !(ok && isAdmin());
   $("adminBtn").classList.toggle("on", adminTab);
+  $("bellBtn").hidden = !ok;
+  $("bellBtn").innerHTML = svg("bell") + (n ? `<b>${n}</b>` : "");
+  document.title = (n ? `(${n}) ` : "") + "Elite Technologies – Shift Rotation";
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
 }
 
 // ---------- events ----------
+const setStatus = (id, status) => updateDoc(doc(db, "requests", id), {status, decidedAt: Date.now()});
 const acts = {
   mode(){ authMode = authMode === "login" ? "signup" : "login"; render(); },
   async login(){ try { await signInWithEmailAndPassword(auth, $("em").value.trim(), $("pw").value); } catch(e){ toast(errMsg(e), 1); } },
   async signup(){
-    const name = $("nm").value.trim();
+    const name = title($("nm").value);
     if (!name) return toast("Please enter your name.", 1);
     pendingName = name;
     try { await createUserWithEmailAndPassword(auth, $("em").value.trim(), $("pw").value); } catch(e){ toast(errMsg(e), 1); }
@@ -279,36 +346,46 @@ const acts = {
   logout(){ signOut(auth); },
   async setup(){
     if (!isAdmin()) return;
-    const day = names($("d").value), night = names($("n").value), all = [...day, ...night], cycle = +$("c").value;
+    const day = names($("d").value), night = names($("n").value), all = [...day, ...night], cycle = +$("c").value, startDate = $("sd").value;
     if (night.length !== NIGHT_COUNT) return toast(`Night shift must have exactly ${NIGHT_COUNT} people.`, 1);
     if (all.length !== new Set(all).size) return toast("A name is repeated. Please enter again.", 1);
+    if (!startDate) return toast("Please choose the start date.", 1);
     if (data && !confirm("This replaces the lists and clears all history. Continue?")) return;
-    if (await mutate(() => ({day, night, cycle, debts: [], current: [], next: [], setupAt: Date.now()}))){ toast("Shifts saved."); tab = "home"; render(); }
+    if (await mutate(() => ({day, night, cycle, startDate, applied: 0, debts: [], current: [], next: [], setupAt: Date.now()}))){ toast("Shifts saved."); tab = "home"; render(); }
   },
-  async reset(){
-    if (isAdmin() && confirm("This deletes all history. Continue?")) if (await mutate(() => null)) toast("Everything was reset.");
+  async reset(){ if (isAdmin() && confirm("This deletes all history. Continue?")) if (await mutate(() => null)) toast("Everything was reset."); },
+  async role(a){ try { await updateDoc(doc(db, "users", a.dataset.uid), {role: a.dataset.to}); } catch(e){ toast(e.message, 1); } },
+  async send(){
+    const me = myRoster(), r = me && requestOptions(data, me, rw);
+    if (!r || r.err || !r.opts.includes(rh)) return toast(r?.err || "That swap is not possible.", 1);
+    try {
+      await addDoc(collection(db, "requests"), {requesterUid: user.uid, from: me, to: rh, toKey: rh.toLowerCase(),
+        targetIdx: data.applied + (rw === 2 ? 1 : 0), status: "pending", createdAt: Date.now()});
+      toast(`Request sent to ${rh}. They must accept it.`);
+    } catch(e){ toast(e.message, 1); }
   },
-  async role(a){
-    try { await updateDoc(doc(db, "users", a.dataset.uid), {role: a.dataset.to}); } catch(e){ toast(e.message, 1); }
+  async accept(a){   // only the requested person can do this (enforced by Firestore rules)
+    const rref = doc(db, "requests", a.dataset.id);
+    try {
+      await runTransaction(db, async tx => {
+        const rs = await tx.get(rref), ss = await tx.get(sref);
+        if (!ss.exists()) throw new Error("Shifts are not set up.");
+        const r = rs.data(), d = ss.data();
+        if (r.status !== "pending") throw new Error("This request is no longer pending.");
+        advance(d, today());
+        const diff = r.targetIdx - d.applied;
+        if (diff !== 0 && diff !== 1) throw new Error("This request has expired.");
+        const when = diff === 0 ? 1 : 2, chk = requestOptions(d, r.from, when);
+        if (chk.err || !chk.opts.includes(r.to)) throw new Error(chk.err || "This swap is no longer possible.");
+        d[when === 1 ? "current" : "next"].push({to_day: r.to, to_night: r.from, repay: false});
+        if (hasDebt(d, r.to, r.from)) dropDebt(d, r.to, r.from); else d.debts.push({who: r.from, to: r.to});
+        tx.set(sref, d); tx.update(rref, {status: "accepted", decidedAt: Date.now()});
+      });
+      toast("Request accepted. Shifts updated.");
+    } catch(e){ toast(e.message, 1); }
   },
-  async next(){
-    if (await mutate(d => {
-      const swaps = nextSwaps(d);
-      swaps.filter(s => s.repay).forEach(s => dropDebt(d, s.to_day, s.to_night));
-      [d.day, d.night] = rotate(d.day, d.night); d.current = swaps; d.next = [];
-      return d;
-    })) toast("Moved to the next shift.");
-  },
-  async add(){
-    const person = rp, helper = rh, when = rw;
-    if (await mutate(d => {
-      const r = requestOptions(d, person, when);
-      if (r.err || !r.opts.includes(helper)) throw new Error(r.err || "That helper is no longer available.");
-      d[when === 1 ? "current" : "next"].push({to_day: helper, to_night: person, repay: false});
-      if (hasDebt(d, helper, person)) dropDebt(d, helper, person); else d.debts.push({who: person, to: helper});
-      return d;
-    })) toast(`Added: ${helper} does DAY, ${person} does NIGHT.`);
-  }
+  async decline(a){ try { await setStatus(a.dataset.id, "declined"); toast("Request declined."); } catch(e){ toast(e.message, 1); } },
+  async cancel(a){ try { await setStatus(a.dataset.id, "cancelled"); } catch(e){ toast(e.message, 1); } }
 };
 document.addEventListener("click", e => {
   const t = e.target.closest("[data-tab]"); if (t){ tab = t.dataset.tab; render(); return; }
@@ -319,7 +396,7 @@ document.addEventListener("keydown", e => {
 });
 document.addEventListener("change", e => {
   const k = e.target.dataset.bind; if (!k) return;
-  if (k === "rp"){ rp = e.target.value; rh = ""; } else if (k === "rw"){ rw = +e.target.value; rh = ""; } else rh = e.target.value;
+  if (k === "rw"){ rw = +e.target.value; rh = ""; } else rh = e.target.value;
   render();
 });
 render();
