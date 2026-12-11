@@ -285,6 +285,7 @@ const views = {
       <span class="badge ${profile.role}">${profile.role}</span>
       ${data ? `<p class="muted">${me ? "Linked to roster name: " + esc(me) : "Not linked to the shift roster"}</p>` : ""}
       <button class="p sec" data-act="logout">Sign out</button></div>
+      ${isAdmin() ? views.admin() : ""}
       <p class="muted" style="text-align:center">© Elite Technologies</p>`;
   },
   admin(){
