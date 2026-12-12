@@ -1,0 +1,11 @@
+{
+  "appId": "com.elitetechnologies.shiftrotation",
+  "appName": "Elite Shift Rotation",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "adjustMarginsForEdgeToEdge": "force"
+  }
+}
