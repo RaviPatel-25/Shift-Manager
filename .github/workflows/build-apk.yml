@@ -2,7 +2,6 @@ name: Build APK
 
 on:
   push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -27,6 +26,12 @@ jobs:
           git add -A
           git commit -m "Add Elite Shift Rotation project files" || echo "Nothing to commit"
           git push origin HEAD:${{ github.ref_name }}
+
+      - name: Use index.html from repo root
+        run: |
+          mkdir -p www
+          if [ -f index.html ]; then cp index.html www/index.html; fi
+          test -f www/index.html
 
       - uses: actions/setup-node@v4
         with:
